@@ -168,7 +168,7 @@ func (r *Repository) loadWorld(
 		map[string]EnemyInfo,
 		len(coreFile),
 	)
-	worldDrops, dropErr := r.drops.LoadWorld(ctx, worldKey)
+	worldDrops, dropSources, dropErr := r.drops.LoadWorld(ctx, worldKey)
 	worldCheats, cheatErr := r.loadCheats(ctx, worldKey)
 	if cheatErr != nil {
 		log.Printf("[cheats] load %s: %v", worldKey, cheatErr)
@@ -231,6 +231,7 @@ func (r *Repository) loadWorld(
 				Locations:        slices.Clone(coreData.Locations),
 				LocationNames:    r.locationNames(ctx, coreData.Locations),
 				DropCategories:   drops.Clone(enemyDrops),
+				DropSource:       dropSources[mobID],
 				DropsUnavailable: dropErr != nil,
 
 				Affinities: cloneEnemyAffinities(
@@ -387,18 +388,27 @@ func cloneEnemyAffinities(
 
 func (r *Repository) locationNames(ctx context.Context, keys []string) []string {
 	names := make([]string, 0, len(keys))
+	seen := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
 		info, found, err := r.zones.Resolve(ctx, key)
 		name := key
+		displayKey := key
 		if err != nil {
 			log.Printf("[enemies] resolve location %s: %v", key, err)
 		}
 		if found && err == nil {
+			if info.Ref != "" {
+				displayKey = info.Ref
+			}
 			name = info.Name
 			if info.Sub != "" && info.Sub != info.Name {
 				name += " – " + info.Sub
 			}
 		}
+		if _, exists := seen[displayKey]; exists {
+			continue
+		}
+		seen[displayKey] = struct{}{}
 		names = append(names, name)
 	}
 	return names

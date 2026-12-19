@@ -4,6 +4,7 @@ package windows
 
 import (
 	"context"
+	"corvin101/internal/i18n"
 	"fmt"
 	"runtime"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"corvin101/internal/data/enemies"
+	"corvin101/internal/data/items"
 	"corvin101/internal/data/zones"
 	"corvin101/internal/game/state"
 	"corvin101/internal/overlay/widget"
@@ -23,7 +25,6 @@ import (
 
 const (
 	overlayClassName = "CorvinOverlayWindow"
-	overlayTitle     = "Corvin Overlay"
 
 	wmDestroy     = 0x0002
 	wmRender      = 0x8001
@@ -167,16 +168,8 @@ var (
 	// Wizard101 window discovery
 	// ------------------------------------------------------------
 
-	procEnumWindows = user32.NewProc(
-		"EnumWindows",
-	)
-
 	procGetWindowThreadProcessId = user32.NewProc(
 		"GetWindowThreadProcessId",
-	)
-
-	procIsWindowVisible = user32.NewProc(
-		"IsWindowVisible",
 	)
 
 	procGetClientRect = user32.NewProc(
@@ -235,6 +228,22 @@ type Window struct {
 	enemyModes          map[string]string
 	encounterHeads      map[string]string
 	searchQuery         string
+	itemRepository      *items.Repository
+	itemsOpen           bool
+	itemsLoading        bool
+	itemsLoaded         bool
+	itemCatalog         []catalogItem
+	itemBrowseRows      []catalogItem
+	itemLoadFailures    int
+	itemQuery           string
+	itemPage            int
+	selectedItem        catalogItem
+	itemSources         []itemDropSource
+	itemSourcesLoading  bool
+	itemSourcesPartial  bool
+	itemSourcePage      int
+	itemSourceWheel     int
+	itemWheelDelta      int
 	searchActive        bool
 	detailDrops         bool
 	detailCheats        bool
@@ -243,7 +252,12 @@ type Window struct {
 	cheatWheelDelta     int
 	strategyLinks       []strategyEnemyLink
 	strategyLinksEnemy  string
+	strategyLinksDrops  bool
 	dropCategory        string
+	dropScroll          int
+	dropScrollMax       int
+	dropWheelDelta      int
+	dropScrollKey       [3]string
 	panelCombatIDs      map[string]bool
 
 	width  int32
@@ -353,8 +367,9 @@ var activeWindow *Window
 func New(
 	enemyRepository *enemies.Repository,
 	worldRepository *zones.Repository,
+	itemRepository *items.Repository,
 ) *Window {
-	w := &Window{panelRepository: enemyRepository, worldRepository: worldRepository}
+	w := &Window{panelRepository: enemyRepository, worldRepository: worldRepository, itemRepository: itemRepository}
 
 	round :=
 		widgets.NewRound()
@@ -505,7 +520,7 @@ func (w *Window) Run(
 
 	title, err :=
 		windows.UTF16PtrFromString(
-			overlayTitle,
+			i18n.Text("window.title"),
 		)
 
 	if err != nil {
@@ -714,11 +729,12 @@ func windowProc(
 				activeWindow.render()
 			}
 			activeWindow.mu.RLock()
+			tabs := panelTabs(activeWindow.width, activeWindow.height)
+			isPanelTab := activeWindow.panelOpen && (tabs[0].Contains(activeWindow.cursor) || tabs[1].Contains(activeWindow.cursor))
+			itemsOpen := activeWindow.panelOpen && activeWindow.itemsOpen
 			isHeader := activeWindow.panelOpen && activeWindow.worldHeader.Contains(activeWindow.cursor)
+			isWorldTile := activeWindow.worldAtLocked(activeWindow.cursor) != ""
 			isDetailToggle := activeWindow.panelOpen && !activeWindow.worldMenuOpen && !activeWindow.panelLoading && activeWindow.selectedEnemy != "" && activeWindow.detailTabAtLocked(activeWindow.cursor) >= 0
-			previous, next, _ := pageControls(activeWindow.width, activeWindow.height)
-			pages := max(1, (len(activeWindow.panelEntriesLocked())+panelRows(activeWindow.height)-1)/panelRows(activeWindow.height))
-			isPaging := activeWindow.panelOpen && !activeWindow.worldMenuOpen && ((activeWindow.panelPage > 0 && previous.Contains(activeWindow.cursor)) || (activeWindow.panelPage < pages-1 && next.Contains(activeWindow.cursor)))
 			activeWindow.mu.RUnlock()
 			cursorID := uintptr(32512) // IDC_ARROW
 			activeWindow.mu.RLock()
@@ -728,11 +744,11 @@ func windowProc(
 			isHeadButton := activeWindow.headButtonAtLocked(activeWindow.cursor) != ""
 			isCheatButton := activeWindow.hasSelectedCheatsLocked() && cheatButtonRect(activeWindow.width, activeWindow.height).Contains(activeWindow.cursor)
 			activeWindow.mu.RUnlock()
-			if isHeader || isPaging || isDetailToggle || isDropCategory || isCheatButton || isModeButton || isStrategyLink || isHeadButton {
+			if isPanelTab || (!itemsOpen && (isHeader || isWorldTile || isDetailToggle || isDropCategory || isCheatButton || isModeButton || isStrategyLink || isHeadButton)) {
 				cursorID = 32649
 			} // IDC_HAND
 			activeWindow.mu.RLock()
-			if activeWindow.panelOpen && !activeWindow.worldMenuOpen && searchBounds(activeWindow.width, activeWindow.height).Contains(activeWindow.cursor) {
+			if activeWindow.panelOpen && (itemsOpen || (!activeWindow.worldMenuOpen && !activeWindow.panelLoading)) && searchBounds(activeWindow.width, activeWindow.height).Contains(activeWindow.cursor) {
 				cursorID = 32513
 			}
 			activeWindow.mu.RUnlock()

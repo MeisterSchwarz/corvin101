@@ -56,7 +56,7 @@ func (w *Window) renderFrame() {
 	cursor := w.cursor
 	cursorKnown := w.cursorKnown
 	manager := w.manager
-	panelOpen := w.panelOpen
+	panelOpen, itemsOpen := w.panelOpen, w.itemsOpen
 
 	var entries []widget.Entry
 
@@ -194,7 +194,12 @@ func (w *Window) renderFrame() {
 	}
 
 	if panelOpen {
-		w.drawEnemyPanel(memoryDC, pixels, width, height)
+		if itemsOpen {
+			w.drawItemPanel(memoryDC, pixels, width, height)
+		} else {
+			w.drawEnemyPanel(memoryDC, pixels, width, height)
+		}
+		w.drawPanelTabs(memoryDC, pixels, width, height, itemsOpen)
 	}
 
 	source := point{
@@ -263,19 +268,24 @@ func drawEnemyAffinitiesARGB(
 		slot := enemy.Slot
 
 		if slot < 0 ||
-			slot >= 4 ||
+			slot >= enemy.SlotCount ||
 			len(enemy.Groups) == 0 {
 
 			continue
 		}
 
+		scale := uiScale
+		if enemy.SlotCount == 8 {
+			scale = min(uiScale, float64(windowWidth)/2500)
+		}
 		bounds :=
 			enemyAffinitySlotBounds(
 				windowWidth,
 				windowHeight,
 				slot,
+				enemy.SlotCount,
 				enemy.Groups,
-				uiScale,
+				scale,
 			)
 
 		if cursorKnown &&
@@ -291,7 +301,7 @@ func drawEnemyAffinitiesARGB(
 			windowHeight,
 			bounds,
 			enemy.Groups,
-			uiScale,
+			scale,
 		)
 	}
 }

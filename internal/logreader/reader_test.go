@@ -20,8 +20,26 @@ func TestWatchDetectsSameFileRewriteWithoutShrink(t *testing.T) {
 	lines := make(chan string, 10)
 	resets := make(chan struct{}, 10)
 	done := make(chan error, 1)
-	r := New(path).FromOffset(int64(len(original))).OnReset(func() { resets <- struct{}{} })
-	go func() { done <- r.Watch(ctx, func(s string) { lines <- s }) }()
+	caughtUp := make(chan int, 1)
+	rebuilding := false
+	replayed := 0
+	r := New(path).FromOffset(int64(len(original))).OnReset(func() {
+		rebuilding = true
+		resets <- struct{}{}
+	}).OnCaughtUp(func() {
+		if rebuilding {
+			caughtUp <- replayed
+			rebuilding = false
+		}
+	})
+	go func() {
+		done <- r.Watch(ctx, func(s string) {
+			if rebuilding {
+				replayed++
+			}
+			lines <- s
+		})
+	}()
 	// Establish that watching began and normal append does not reset state.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
@@ -67,6 +85,14 @@ func TestWatchDetectsSameFileRewriteWithoutShrink(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("replay missed")
+	}
+	select {
+	case count := <-caughtUp:
+		if count != 3 {
+			t.Fatalf("caught up after %d replayed lines, want 3", count)
+		}
+	case <-ctx.Done():
+		t.Fatal("replay did not catch up")
 	}
 	cancel()
 	select {

@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"corvin101/internal/i18n"
 	"maps"
 	"slices"
 	"sort"
@@ -90,12 +91,12 @@ func enemyPanelColumns(width, height int32) (widget.Rect, widget.Rect) {
 	list := bounds
 	list.Left += padding
 	list.Right = bounds.Left + bounds.Width()*30/100
-	list.Top += height / 12
+	list.Top += height/12 + 6
 	list.Bottom -= height / 12
 	details := list
 	details.Left = list.Right + padding
 	details.Right = bounds.Right - padding
-	list.Top += searchHeight(height) + 6
+	list.Top += 2 * (searchHeight(height) + 6)
 	list.Bottom += height / 40
 	return list, details
 }
@@ -128,10 +129,10 @@ func (w *Window) drawEnemyDetails(hdc uintptr, pixels unsafe.Pointer, width, hei
 	line := bounds
 	line.Bottom = line.Top + fontSize*2
 	if enemy == nil {
-		drawPanelText(hdc, pixels, width, height, line, "Bestiarium", fontSize+8, theme.DisplayFontFamily)
+		drawPanelText(hdc, pixels, width, height, line, i18n.Text("tab.bestiary"), fontSize+8, theme.DisplayFontFamily)
 		line.Top = line.Bottom + fontSize
 		line.Bottom = line.Top + fontSize*2
-		drawPanelLine(hdc, pixels, width, height, line, "Wähle links einen Gegner aus.", fontSize)
+		drawPanelLine(hdc, pixels, width, height, line, i18n.Text("enemy.select"), fontSize)
 		return
 	}
 	w.mu.RLock()
@@ -140,8 +141,22 @@ func (w *Window) drawEnemyDetails(hdc uintptr, pixels unsafe.Pointer, width, hei
 	cheatsView := w.detailCheats
 	cheatScroll := w.cheatScroll
 	category := w.dropCategory
+	dropKey := [3]string{enemy.Key, enemy.VariantKey, category}
+	dropScroll := 0
+	if w.dropScrollKey == dropKey {
+		dropScroll = w.dropScroll
+	}
 	hasModes := w.hasChallengeLocked()
 	head := w.selectedHeadLocked(*enemy)
+	var dropSource enemies.CheatEnemyReference
+	if dropsView && enemy.DropSource != "" {
+		for _, target := range w.panelEnemies {
+			if target.Key == enemy.DropSource && enemyFamily(target) != selected {
+				dropSource = enemies.CheatEnemyReference{Key: "source", Label: target.Name, Schools: target.Schools, FamilyID: enemyFamily(target), Mode: modeOf(target.Mode)}
+				break
+			}
+		}
+	}
 	w.mu.RUnlock()
 	if head != nil && !dropsView && !cheatsView {
 		view := *enemy
@@ -158,7 +173,11 @@ func (w *Window) drawEnemyDetails(hdc uintptr, pixels unsafe.Pointer, width, hei
 	if hasModes {
 		title.Right = modeButtonRect(width, height, hasSheet).Left - 12
 	}
-	drawEnemyDetailTitle(hdc, pixels, width, height, title, enemy.Name, enemy.Schools, fontSize+6)
+	name, schools := enemy.Name, enemy.Schools
+	if head != nil {
+		name, schools = head.Name, head.Schools
+	}
+	drawEnemyDetailTitle(hdc, pixels, width, height, title, name, schools, fontSize+6)
 	debugSize := max(int32(10), fontSize-4)
 	debugLine := bounds
 	debugLine.Top = bounds.Bottom - debugSize*2
@@ -187,21 +206,41 @@ func (w *Window) drawEnemyDetails(hdc uintptr, pixels unsafe.Pointer, width, hei
 		w.cheatScrollMax = maxScroll
 		w.strategyLinks = links
 		w.strategyLinksEnemy = selected
+		w.strategyLinksDrops = false
 		w.cheatScroll = min(w.cheatScroll, maxScroll)
 		w.mu.Unlock()
 		return
 	}
 	if dropsView {
-		drawEnemyDrops(hdc, pixels, width, height, bounds, line.Bottom+fontSize, fontSize, enemy.EnemyInfo, category)
+		top := line.Bottom + fontSize
+		maxScroll := drawEnemyDrops(hdc, pixels, width, height, bounds, top, fontSize, enemy.EnemyInfo, category, dropScroll, cursor)
+		var links []strategyEnemyLink
+		if dropSource.FamilyID != "" {
+			links = drawDropSource(hdc, pixels, width, height, bounds, top, fontSize, enemy.EnemyInfo, dropSource)
+		}
+		w.mu.Lock()
+		if w.dropScrollKey != dropKey {
+			w.dropWheelDelta = 0
+		}
+		w.dropScrollKey = dropKey
+		w.dropScroll, w.dropScrollMax = min(dropScroll, maxScroll), maxScroll
+		w.strategyLinks = links
+		w.strategyLinksEnemy = selected
+		w.strategyLinksDrops = true
+		w.mu.Unlock()
 		return
 	}
-	if head != nil {
-		drawHeadButtons(hdc, pixels, width, height, enemy.Heads, head.Key, cursor)
+	if len(enemy.Heads) > 0 {
+		selectedHead := ""
+		if head != nil {
+			selectedHead = head.Key
+		}
+		drawHeadButtons(hdc, pixels, width, height, enemy.Heads, selectedHead, cursor)
 		line.Bottom += max(int32(30), fontSize*2) + 8
 	}
 	line.Top = line.Bottom + fontSize
 	line.Bottom = line.Top + fontSize*2
-	drawPanelText(hdc, pixels, width, height, line, "Schaden (+/-)", fontSize+2, theme.DisplayFontFamily)
+	drawPanelText(hdc, pixels, width, height, line, i18n.Text("damage.title"), fontSize+2, theme.DisplayFontFamily)
 	rule := line
 	rule.Top = rule.Bottom - 1
 	fillPanelRect(pixels, width, height, rule, 0xff6f563a)

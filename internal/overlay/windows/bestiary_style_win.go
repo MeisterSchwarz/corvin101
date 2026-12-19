@@ -13,6 +13,30 @@ func panelInset(r widget.Rect, n int32) widget.Rect {
 	return widget.Rect{Left: r.Left + n, Top: r.Top + n, Right: r.Right - n, Bottom: r.Bottom - n}
 }
 
+func drawHeaderTab(pixels unsafe.Pointer, width, height int32, bounds widget.Rect, fill, outline uint32, active bool) {
+	radius := float64(min(9, bounds.Height()/3, bounds.Width()/4))
+	buffer := unsafe.Slice((*uint32)(pixels), int(width*height))
+	for y := max(0, bounds.Top); y < min(height, bounds.Bottom); y++ {
+		for x := max(0, bounds.Left); x < min(width, bounds.Right); x++ {
+			px, py := float64(x)+0.5, float64(y)+0.5
+			dx := max(float64(bounds.Left)+radius-px, px-float64(bounds.Right)+radius, 0)
+			dy := max(float64(bounds.Top)+radius-py, 0)
+			distance := radius - math.Hypot(dx, dy)
+			if distance <= -0.5 {
+				continue
+			}
+			coverage := min(1, distance+0.5)
+			edge := max(0, min(1, 1.5-distance))
+			if !active && y == bounds.Bottom-1 {
+				edge = 1
+			}
+			index := int(y)*int(width) + int(x)
+			buffer[index] = alphaBlendPixel(buffer[index], uint32(coverage*255)<<24|fill&0xffffff)
+			buffer[index] = alphaBlendPixel(buffer[index], uint32(coverage*edge*255)<<24|outline&0xffffff)
+		}
+	}
+}
+
 func panelRule(pixels unsafe.Pointer, width, height int32, r widget.Rect, color uint32) {
 	fillPanelRect(pixels, width, height, widget.Rect{Left: r.Left, Top: r.Top, Right: r.Right, Bottom: r.Top + 1}, color)
 	fillPanelRect(pixels, width, height, widget.Rect{Left: r.Left, Top: r.Bottom - 1, Right: r.Right, Bottom: r.Bottom}, color)
@@ -55,7 +79,7 @@ func drawBestiaryFrame(pixels unsafe.Pointer, width, height int32, bounds widget
 			buffer[index] = (alpha+(old>>24)*inv/255)<<24 | (((old>>16)&255)*inv/255)<<16 | (((old>>8)&255)*inv/255)<<8 | (old&255)*inv/255
 		}
 	}
-	panelGradient(pixels, width, height, bounds, [3]int32{48, 39, 56}, 15, true)
+	panelGradient(pixels, width, height, bounds, [3]int32{32, 20, 46}, 9, true)
 	for i, color := range []uint32{0xff120e18, 0xff8b6736, 0xffe2bf73, 0xff685031, 0xff17131f, 0xff4f3e4b} {
 		panelRule(pixels, width, height, panelInset(bounds, int32(i)), color)
 	}
@@ -71,9 +95,9 @@ func drawBestiaryFrame(pixels unsafe.Pointer, width, height int32, bounds widget
 
 func drawBestiaryRow(pixels unsafe.Pointer, width, height int32, row widget.Rect, selected, hovered bool) {
 	row.Bottom -= 2
-	base := [3]int32{43, 35, 50}
+	base := [3]int32{36, 24, 51}
 	if hovered {
-		base = [3]int32{68, 53, 70}
+		base = [3]int32{59, 41, 77}
 	}
 	if selected {
 		base = [3]int32{92, 68, 44}

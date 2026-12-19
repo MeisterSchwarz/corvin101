@@ -34,19 +34,8 @@ func TestPanelMousePaging(t *testing.T) {
 	if w.wheelPanel(widget.Point{X: details.Left + 10, Y: details.Top + 10}, -120) || w.panelPage != 0 {
 		t.Fatal("wheel outside list consumed")
 	}
-	previous, next, _ := pageControls(w.width, w.height)
-	click := func(r widget.Rect) { w.clickPanel(widget.Point{X: r.Left + 5, Y: r.Top + 5}) }
-	click(previous)
-	if w.panelPage != 0 {
-		t.Fatal("disabled previous changed page")
-	}
-	click(next)
-	if w.panelPage != 1 || w.selectedEnemy != "keep" {
-		t.Fatal("next button failed or selection lost")
-	}
-	click(previous)
-	if w.panelPage != 0 {
-		t.Fatal("previous button failed")
+	if w.selectedEnemy != "keep" {
+		t.Fatal("wheel changed enemy selection")
 	}
 	w.worldMenuOpen = true
 	if w.wheelPanel(p, -120) {

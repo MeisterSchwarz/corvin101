@@ -1,10 +1,35 @@
 package parser_test
 
 import (
+	"corvin101/internal/game/events"
 	"corvin101/internal/game/parser"
 	"corvin101/internal/game/state"
 	"testing"
 )
+
+func TestFirstMobBeforeLocalJoinInNextDuel(t *testing.T) {
+	p, s := parser.New(), state.New()
+	feed := func(lines ...string) {
+		for _, line := range lines {
+			for _, event := range p.Feed("11/29/26 19:42:50 " + line) {
+				s.HandleEvent(event)
+			}
+		}
+	}
+	feed("Duel 3147478: MSG_CombatAdd(Local Player)", "Added participant 11858739 to duel 3147478", "Duel 3147478: MSG_CombatPhase(kPhase_Ended)")
+	feed("Duel 3147478: MSG_CombatAdd(ME-GTAV01-WyrmBoss-150)", "Added participant 3157342 to duel 3147478")
+	if s.Snapshot().Combat.Active || len(s.Snapshot().Combat.Participants) != 0 {
+		t.Fatal("unconfirmed duel was published")
+	}
+	feed("Duel 3147478: MSG_CombatAdd(Local Player)", "My SubCircle: 4, OtherPart's SubCircle: 0", "Added participant 11858739 to duel 3147478", "My player was added to a combat.", "Duel 3147478: MSG_CombatPhase(kPhase_Planning)")
+	participants := s.Snapshot().Combat.Participants
+	for _, mob := range participants {
+		if mob.ID == "3157342" && mob.Kind == events.ParticipantMob && mob.MobID == "ME-GTAV01-WyrmBoss-150" && mob.SubCircle == 0 {
+			return
+		}
+	}
+	t.Fatalf("first mob was not identified at join: %+v", participants)
+}
 
 func TestNearbyDuelCannotReplaceOrReactivateLocalCombat(t *testing.T) {
 	p, s := parser.New(), state.New()

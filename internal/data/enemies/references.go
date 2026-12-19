@@ -2,7 +2,6 @@ package enemies
 
 import (
 	"corvin101/internal/data/drops"
-	"corvin101/internal/data/items"
 	"fmt"
 	"reflect"
 	"slices"
@@ -102,8 +101,11 @@ func mergeDropCategories(target, source []drops.Category) []drops.Category {
 			}
 		}
 		for _, item := range category.Items {
-			if !slices.ContainsFunc(result[index].Items, func(v items.Info) bool { return v.ID == item.ID }) {
+			position := slices.IndexFunc(result[index].Items, func(v drops.Item) bool { return v.ID == item.ID })
+			if position < 0 {
 				result[index].Items = append(result[index].Items, item)
+			} else if result[index].Items[position].Rolls == 0 {
+				result[index].Items[position] = item
 			}
 		}
 	}

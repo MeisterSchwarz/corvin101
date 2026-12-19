@@ -17,14 +17,15 @@ type strategyEnemyLink struct {
 	Head         string
 }
 
-var strategyTokenRe = regexp.MustCompile(`\{[A-Za-z0-9_]+\}|[^\s{}]+|\s+`)
+// {spell:Name} marks a non-clickable spell name in localized cheat text.
+var strategyTokenRe = regexp.MustCompile(`\{spell:[^{}\r\n]+\}|\{[A-Za-z0-9_]+\}|[^\s{}]+|\s+|[{}]`)
 
 func drawStrategyParagraph(hdc uintptr, pixels unsafe.Pointer, width, height int32, bounds widget.Rect, top, fontSize int32, note enemies.CheatNote, colors ...theme.RGB) (int32, []strategyEnemyLink) {
 	baseColor := theme.RGB{R: 213, G: 210, B: 200}
 	if len(colors) > 0 {
 		baseColor = colors[0]
 	}
-	if len(note.Enemies) == 0 {
+	if len(note.Enemies) == 0 && !strings.Contains(note.Text, "{spell:") {
 		return drawWrappedCheatText(hdc, pixels, width, height, bounds, top, fontSize, note.Text, baseColor), nil
 	}
 	refs := map[string]enemies.CheatEnemyReference{}
@@ -38,8 +39,11 @@ func drawStrategyParagraph(hdc uintptr, pixels unsafe.Pointer, width, height int
 	for _, token := range strategyTokenRe.FindAllString(note.Text, -1) {
 		ref, isRef := refs[token]
 		text := token
+		isSpell := strings.HasPrefix(token, "{spell:") && strings.HasSuffix(token, "}")
 		if isRef {
 			text = ref.Label
+		} else if isSpell {
+			text = token[len("{spell:") : len(token)-1]
 		}
 		wordWidth := panelTextWidth(hdc, text, fontSize)
 		if isRef && len(ref.Schools) > 0 {
@@ -66,6 +70,8 @@ func drawStrategyParagraph(hdc uintptr, pixels unsafe.Pointer, width, height int
 			color := baseColor
 			if isRef {
 				color = theme.RGB{R: 239, G: 205, B: 126}
+			} else if isSpell {
+				color = theme.RGB{R: 168, G: 210, B: 247}
 			}
 			label := area
 			label.Right = min(area.Right, x+panelTextWidth(hdc, text, fontSize)+1)
@@ -97,7 +103,8 @@ func drawStrategyParagraph(hdc uintptr, pixels unsafe.Pointer, width, height int
 
 // Caller holds w.mu.
 func (w *Window) strategyLinkAtLocked(p widget.Point) *strategyEnemyLink {
-	if !w.panelOpen || w.panelLoading || w.worldMenuOpen || !w.detailCheats || w.strategyLinksEnemy != w.selectedEnemy {
+	if !w.panelOpen || w.itemsOpen || w.panelLoading || w.worldMenuOpen ||
+		(!w.detailCheats && !w.detailDrops) || w.strategyLinksDrops != w.detailDrops || w.strategyLinksEnemy != w.selectedEnemy {
 		return nil
 	}
 	for i := range w.strategyLinks {

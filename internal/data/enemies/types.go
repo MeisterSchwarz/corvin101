@@ -34,6 +34,7 @@ type EnemyInfo struct {
 	Locations        []string
 	LocationNames    []string
 	DropCategories   []drops.Category
+	DropSource       string
 	DropsUnavailable bool
 	Affinities       map[School]int
 }

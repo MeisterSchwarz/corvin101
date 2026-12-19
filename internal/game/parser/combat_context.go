@@ -1,9 +1,58 @@
 package parser
 
 import (
+	"corvin101/internal/game/events"
 	"regexp"
 	"strings"
+	"time"
 )
+
+type preJoinParticipants struct {
+	parser Parser
+	events []events.Event
+	at     time.Time
+}
+
+// A new duel can log its first mob before the local player's join. Parse
+// that add in isolation and publish it only once the same duel is confirmed.
+func (p *Parser) rememberPreJoinParticipant(line string, at time.Time) {
+	if match := combatAddRe.FindStringSubmatch(line); match != nil {
+		if !p.localDuelEnded {
+			return
+		}
+		if p.preJoin == nil || p.preJoin.parser.currentClientDuelID != match[1] || at.Sub(p.preJoin.at) > 5*time.Second || at.Before(p.preJoin.at) {
+			p.preJoin = &preJoinParticipants{}
+		}
+		p.preJoin.at = at
+		p.preJoin.parser.parseCombatAdd(line, at)
+		return
+	}
+	if p.preJoin == nil || at.Sub(p.preJoin.at) > 5*time.Second || at.Before(p.preJoin.at) {
+		return
+	}
+	candidate := &p.preJoin.parser
+	if candidate.pendingParticipant == nil {
+		return
+	}
+	if match := participantAddedRe.FindStringSubmatch(line); match != nil && match[2] != candidate.currentClientDuelID {
+		return
+	}
+	if mapped, ok := candidate.parseSubCircle(line, at); ok {
+		p.preJoin.events = append(p.preJoin.events, mapped...)
+	} else if added, ok := candidate.parseParticipantAdded(line, at); ok {
+		p.preJoin.events = append(p.preJoin.events, added...)
+	}
+}
+
+func (p *Parser) takePreJoinParticipants(at time.Time) []events.Event {
+	queued := p.preJoin
+	p.preJoin = nil
+	if queued == nil || queued.parser.currentClientDuelID != p.localDuelID || at.Before(queued.at) || at.Sub(queued.at) > 5*time.Second {
+		return nil
+	}
+	p.unmappedParticipants = queued.parser.unmappedParticipants
+	return queued.events
+}
 
 var clientDuelContextRe = regexp.MustCompile(`(?:Duel (\d+):|\bduel (\d+)\b)`)
 var localResolverContextRe = regexp.MustCompile(`HandleEnterCombat\(\) combatGid:(\d+)`)

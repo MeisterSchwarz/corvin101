@@ -4,11 +4,13 @@ package windows
 
 import (
 	"context"
+	"corvin101/internal/i18n"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"sort"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -41,7 +43,12 @@ func (w *Window) updatePanelWorld(zoneKey string) {
 }
 
 func (w *Window) selectPanelWorld(world string) {
-	w.deactivateSearch(true)
+	w.mu.RLock()
+	itemsOpen := w.itemsOpen
+	w.mu.RUnlock()
+	if !itemsOpen {
+		w.deactivateSearch(true)
+	}
 	w.mu.Lock()
 	w.worldMenuOpen = false
 	if world == w.panelWorld && !w.panelLoadFailed {
@@ -64,7 +71,7 @@ func (w *Window) selectPanelWorld(world string) {
 	w.searchQuery = ""
 	w.panelLoadFailed = false
 	w.panelEnemies = nil
-	w.panelStatus = "Warte auf die aktuelle Welt ..."
+	w.panelStatus = i18n.Text("world.waiting")
 	if world == "" || w.panelRepository == nil {
 		w.mu.Unlock()
 		return
@@ -72,12 +79,12 @@ func (w *Window) selectPanelWorld(world string) {
 	if entries, cached := w.panelRepository.CachedWorld(world); cached {
 		w.panelEnemies = entries
 		w.autoPanelModeLocked()
-		w.panelStatus = "Keine Gegner für diese Welt registriert."
+		w.panelStatus = i18n.Text("enemies.empty")
 		w.mu.Unlock()
 		w.render()
 		return
 	}
-	w.panelStatus = "Gegner werden geladen ..."
+	w.panelStatus = i18n.Text("enemies.loading")
 	w.panelLoading = true
 	w.panelLoadStarted = time.Now()
 	w.mu.Unlock()
@@ -92,12 +99,12 @@ func (w *Window) selectPanelWorld(world string) {
 		w.autoPanelModeLocked()
 		w.panelLoading = false
 		w.panelLoadFailed = err != nil
-		w.panelStatus = "Keine Gegner für diese Welt registriert."
+		w.panelStatus = i18n.Text("enemies.empty")
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				w.panelStatus = "Für diese Welt ist noch keine Gegnerdatei vorhanden."
+				w.panelStatus = i18n.Text("enemies.missing")
 			} else {
-				w.panelStatus = "Gegnerdaten konnten nicht geladen werden."
+				w.panelStatus = i18n.Text("enemies.error")
 			}
 			log.Printf("[overlay] load enemies for %s: %v", world, err)
 		}
@@ -107,7 +114,14 @@ func (w *Window) selectPanelWorld(world string) {
 }
 
 func panelRows(height int32) int {
-	return max(1, int((height*7/10-height/6-searchHeight(height)-6+height/40)/max(44, height/20)))
+	return max(1, int((height*7/10-height/6-2*(searchHeight(height)+6)-6+height/40)/max(44, height/20)))
+}
+
+func worldPickerBounds(width, height int32) widget.Rect {
+	search := searchBounds(width, height)
+	search.Bottom = search.Top - 6
+	search.Top = search.Bottom - searchHeight(height)
+	return search
 }
 
 func (w *Window) drawEnemyPanel(hdc uintptr, pixels unsafe.Pointer, width, height int32) {
@@ -116,49 +130,50 @@ func (w *Window) drawEnemyPanel(hdc uintptr, pixels unsafe.Pointer, width, heigh
 	total := len(w.modeEntriesLocked())
 	location := w.currentPanelLocationLocked()
 	entries = w.panelEntriesLocked()
-	selected, cursor := w.selectedEnemy, w.cursor
+	selected := w.selectedEnemy
 	combatIDs := w.panelCombatIDs
 	loading, started := w.panelLoading, w.panelLoadStarted
 	w.mu.RUnlock()
 	if world == "" {
-		world = "Unbekannte Welt"
-		status = "Warte auf die aktuelle Welt ..."
+		world = i18n.Text("world.unknown")
+		status = i18n.Text("world.waiting")
 	}
 	bounds := panelBounds(width, height)
-	border := max(int32(2), min(width, height)/360)
 	drawBestiaryFrame(pixels, width, height, bounds)
 	scale := float64(min(width, height)) / 1080
-	header := bounds
-	header.Bottom = header.Top + height/12
-	titleSize := max(int32(18), int32(36*scale))
-	titlePadding := max(int32(14), int32(18*scale))
-	title := bounds
-	title.Left += border + titlePadding
-	title.Right -= border + titlePadding
-	title.Top += border + 4
-	title.Bottom = header.Bottom - 4
+	title := worldPickerBounds(width, height)
+	titleSize := max(int32(16), int32(27*scale))
+	worldImage := strings.ToLower(world)
 	w.mu.RLock()
 	menuOpen := w.worldMenuOpen
 	for _, option := range w.panelWorlds {
 		if option.Key == world {
 			world = option.Name
+			worldImage = option.Image
 			break
 		}
 	}
 	w.mu.RUnlock()
 	label := fmt.Sprintf("%s (%d)", world, total)
+	textLeft := title.Left
+	if icon := worldImages()[worldImage]; icon != nil {
+		size := title.Height() - 2
+		drawIconImage(pixels, width, height, icon, title.Left+size/2, title.Top+1, size)
+		textLeft += size + 8
+	}
 	// Measure with the same font used by drawPanelLine so the arrow follows the count.
 	textWidth := panelFontTextWidth(hdc, label, titleSize, theme.DisplayFontFamily)
-	title.Right = min(title.Right, title.Left+textWidth+titleSize+16)
+	title.Right = min(title.Right, textLeft+textWidth+titleSize+8)
 	textBounds := title
-	textBounds.Right -= titleSize + 12
+	textBounds.Left = textLeft
+	textBounds.Right -= titleSize
 	drawBestiaryText(hdc, pixels, width, height, textBounds, label, titleSize, true)
 	drawWorldArrow(pixels, width, height, textBounds.Right+10, (title.Top+title.Bottom)/2-titleSize/8, max(8, titleSize/3), menuOpen)
 	w.mu.Lock()
 	w.worldHeader = title
 	w.mu.Unlock()
 	if menuOpen {
-		w.drawWorldMenu(hdc, pixels, width, height, bounds, header.Bottom)
+		w.drawWorldMenu(hdc, pixels, width, height, bounds, title.Bottom+6)
 		return
 	}
 	if loading {
@@ -171,20 +186,23 @@ func (w *Window) drawEnemyPanel(hdc uintptr, pixels unsafe.Pointer, width, heigh
 	page = min(page, pages-1)
 	list, details := enemyPanelColumns(width, height)
 	card := details
-	panelGradient(pixels, width, height, card, [3]int32{34, 29, 42}, 9, true)
+	panelGradient(pixels, width, height, card, [3]int32{25, 16, 38}, 7, true)
 	panelRule(pixels, width, height, card, 0xff69533c)
 	details = panelInset(details, max(10, height/60))
 	if len(entries) == 0 {
 		body := list
 		body.Bottom = body.Top + max(32, height/20)
 		if total > 0 {
-			status = "Keine Treffer"
+			status = i18n.Text("search.empty")
 		}
 		drawPanelLine(hdc, pixels, width, height, body, status, max(12, height/60))
 	}
 	for i := page * rows; i < min(len(entries), (page+1)*rows); i++ {
 		row := enemyPanelRow(list, height, i-page*rows)
-		drawBestiaryRow(pixels, width, height, row, entries[i].Key == selected, row.Contains(cursor))
+		if entries[i].Key == selected {
+			marker := widget.Rect{Left: row.Left, Right: row.Left + 2, Top: row.Top + 7, Bottom: row.Bottom - 7}
+			fillPanelRect(pixels, width, height, marker, 0xffc7a361)
+		}
 		if i+1 < len(entries) {
 			color := uint32(0)
 			if entries[i].InCombat(combatIDs) && !entries[i+1].InCombat(combatIDs) {
@@ -208,7 +226,6 @@ func (w *Window) drawEnemyPanel(hdc uintptr, pixels unsafe.Pointer, width, heigh
 	separator.Right = separator.Left + 1
 	fillPanelRect(pixels, width, height, separator, 0xFF65536A)
 	w.drawEnemyDetails(hdc, pixels, width, height, details, entries, selected)
-	w.drawPageControls(hdc, pixels, width, height, page, pages, cursor)
 }
 
 func drawEnemyListName(hdc uintptr, pixels unsafe.Pointer, width, height int32, bounds widget.Rect, name string, schools []enemies.School, fontSize int32) {
@@ -234,7 +251,7 @@ func drawEnemyListName(hdc uintptr, pixels unsafe.Pointer, width, height int32, 
 
 func drawPanelAffinities(hdc uintptr, pixels unsafe.Pointer, width, height int32, bounds widget.Rect, affinities map[enemies.School]int, fontSize int32) {
 	if len(affinities) == 0 {
-		drawPanelLine(hdc, pixels, width, height, bounds, "Keine Affinitäten hinterlegt", fontSize)
+		drawPanelLine(hdc, pixels, width, height, bounds, i18n.Text("affinities.empty"), fontSize)
 		return
 	}
 	keys := make([]string, 0, len(affinities))

@@ -4,6 +4,7 @@ package windows
 
 import (
 	"corvin101/internal/data/enemies"
+	"corvin101/internal/i18n"
 	"corvin101/internal/overlay/widget"
 	"fmt"
 	"sort"
@@ -34,7 +35,7 @@ func drawDamageColumns(hdc uintptr, pixels unsafe.Pointer, width, height int32, 
 		line := bounds
 		line.Top = top
 		line.Bottom = top + rowHeight
-		drawPanelLine(hdc, pixels, width, height, line, "Keine Schadensmodifikatoren hinterlegt", fontSize)
+		drawPanelLine(hdc, pixels, width, height, line, i18n.Text("damage.empty"), fontSize)
 		rows = 1
 	}
 	for column, schools := range columns {

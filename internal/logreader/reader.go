@@ -16,12 +16,19 @@ type Reader struct {
 	path        string
 	startOffset int64
 	onReset     func()
+	onCaughtUp  func()
 }
 
 func New(path string) *Reader { return &Reader{path: path, startOffset: -1} }
 
 // OnReset resets parser/state before replaying a replaced or rewritten log.
 func (r *Reader) OnReset(handler func()) *Reader { r.onReset = handler; return r }
+
+// OnCaughtUp runs when the reader reaches the current end of a stable log.
+func (r *Reader) OnCaughtUp(handler func()) *Reader {
+	r.onCaughtUp = handler
+	return r
+}
 
 // FromOffset starts at the exact byte position reached by ReplayWithOffset.
 func (r *Reader) FromOffset(offset int64) *Reader {
@@ -121,6 +128,9 @@ func (r *Reader) watchFile(ctx context.Context, handler LineHandler, offset int6
 		if statErr == nil {
 			if !os.SameFile(info, pathInfo) || pathInfo.Size() < position {
 				return 0, true, nil
+			}
+			if r.onCaughtUp != nil && pathInfo.Size() == position+int64(len(line)) {
+				r.onCaughtUp()
 			}
 		}
 		select {

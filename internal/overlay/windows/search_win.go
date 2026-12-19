@@ -4,6 +4,7 @@ package windows
 
 import (
 	"corvin101/internal/data/enemies"
+	"corvin101/internal/i18n"
 	"corvin101/internal/overlay/theme"
 	"corvin101/internal/overlay/widget"
 	"golang.org/x/sys/windows"
@@ -46,10 +47,15 @@ func (w *Window) panelEntriesLocked() []enemies.WorldEnemy {
 func (w *Window) drawSearch(hdc uintptr, pixels unsafe.Pointer, width, height int32) {
 	w.mu.RLock()
 	query, active := w.searchQuery, w.searchActive
+	placeholder := i18n.Text("search.enemies")
+	if w.itemsOpen {
+		query = w.itemQuery
+		placeholder = i18n.Text("search.items")
+	}
 	w.mu.RUnlock()
 	bounds := searchBounds(width, height)
-	panelGradient(pixels, width, height, bounds, [3]int32{31, 26, 39}, 4, false)
-	color := uint32(0xff756042)
+	panelGradient(pixels, width, height, bounds, [3]int32{25, 17, 37}, 4, false)
+	color := uint32(0xff6d517e)
 	if active {
 		color = 0xffd5ae64
 	}
@@ -59,7 +65,7 @@ func (w *Window) drawSearch(hdc uintptr, pixels unsafe.Pointer, width, height in
 	line.Right -= bounds.Height()
 	text := query
 	if text == "" && !active {
-		text = "Gegner suchen …"
+		text = placeholder
 	}
 	if active {
 		text += "|"
@@ -74,13 +80,16 @@ func (w *Window) drawSearch(hdc uintptr, pixels unsafe.Pointer, width, height in
 
 func (w *Window) clickSearch(p widget.Point) bool {
 	w.mu.Lock()
-	if !w.panelOpen || w.worldMenuOpen || w.panelLoading || !searchBounds(w.width, w.height).Contains(p) {
+	if !w.panelOpen || (!w.itemsOpen && (w.worldMenuOpen || w.panelLoading)) || !searchBounds(w.width, w.height).Contains(p) {
 		w.mu.Unlock()
 		return false
 	}
 	if searchClearBounds(w.width, w.height).Contains(p) {
-		w.searchQuery = ""
-		w.panelPage = 0
+		if w.itemsOpen {
+			w.itemQuery, w.itemPage, w.itemWheelDelta = "", 0, 0
+		} else {
+			w.searchQuery, w.panelPage = "", 0
+		}
 	}
 	w.searchActive = true
 	hwnd := w.hwnd
@@ -140,22 +149,32 @@ func (w *Window) searchCharacter(character rune) {
 		pasted = w.searchClipboard()
 	}
 	w.mu.Lock()
+	query := &w.searchQuery
+	if w.itemsOpen {
+		query = &w.itemQuery
+	}
 	switch {
 	case character == 8:
-		runes := []rune(w.searchQuery)
+		runes := []rune(*query)
 		if len(runes) > 0 {
-			w.searchQuery = string(runes[:len(runes)-1])
+			*query = string(runes[:len(runes)-1])
 		}
 	case character == 22:
 		for _, r := range pasted {
-			if unicode.IsPrint(r) && len([]rune(w.searchQuery)) < 96 {
-				w.searchQuery += string(r)
+			if unicode.IsPrint(r) && len([]rune(*query)) < 96 {
+				*query += string(r)
 			}
 		}
-	case unicode.IsPrint(character) && len([]rune(w.searchQuery)) < 96:
-		w.searchQuery += string(character)
+	case unicode.IsPrint(character) && len([]rune(*query)) < 96:
+		*query += string(character)
 	default:
 		w.mu.Unlock()
+		return
+	}
+	if w.itemsOpen {
+		w.itemPage, w.itemWheelDelta = 0, 0
+		w.mu.Unlock()
+		w.render()
 		return
 	}
 	w.panelPage = 0

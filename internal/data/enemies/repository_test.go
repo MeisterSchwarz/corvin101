@@ -134,6 +134,33 @@ func TestTreasureCardDropsResolveToEnemyAndKeepIDs(t *testing.T) {
 	}
 }
 
+func TestDropReferencesKeepEnemiesSeparate(t *testing.T) {
+	files := testFiles{
+		"core/enemies/Ahmarra.yaml": "dragon: {schools: [fire]}\ngiant: {schools: [ice]}\ntriton: {schools: [storm]}\n",
+		"core/drops/Ahmarra.yaml":   "dragon: {ref: triton}\ngiant: {ref: triton}\ntriton: {gold: [10, 15]}\n",
+	}
+	repo := NewRepository("de", NewRemoteLoader(files))
+	entries, err := repo.ListWorld(context.Background(), "Ahmarra")
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("expected three separate enemies: %+v, %v", entries, err)
+	}
+	schools := map[string]School{"dragon": SchoolFire, "giant": SchoolIce, "triton": SchoolStorm}
+	for _, entry := range entries {
+		if len(entry.Schools) != 1 || entry.Schools[0] != schools[entry.Key] {
+			t.Fatalf("school lost for %s: %v", entry.Key, entry.Schools)
+		}
+		if len(entry.DropCategories) != 1 || entry.DropCategories[0].Gold == nil || entry.DropCategories[0].Gold.Min != 10 {
+			t.Fatalf("shared drops missing for %s: %+v", entry.Key, entry.DropCategories)
+		}
+	}
+	files["core/drops/Ahmarra.yaml"] = "dragon: {ref: triton}\ngiant: {ref: triton}\ntriton: {}\n"
+	repo = NewRepository("de", NewRemoteLoader(files))
+	dragon, found, err := repo.Resolve(context.Background(), "Ahmarra/Hub", "dragon")
+	if err != nil || !found || dragon.DropSource != "triton" || len(dragon.DropCategories) != 0 {
+		t.Fatalf("empty source should still be linked: %+v, found=%v, err=%v", dragon, found, err)
+	}
+}
+
 func TestDropFailureDoesNotHideEnemies(t *testing.T) {
 	files := testFiles{
 		"core/enemies/Selenopolis.yaml": "enemy: {}",

@@ -7,6 +7,7 @@ import (
 
 	"corvin101/internal/data/zones"
 	"corvin101/internal/game/state"
+	"corvin101/internal/i18n"
 )
 
 func (p *Presence) buildActivity(
@@ -92,7 +93,7 @@ func (p *Presence) buildBattleActivity(
 	)
 
 	activity.SmallImage = "battle"
-	activity.SmallText = "Im Kampf"
+	activity.SmallText = i18n.Text("presence.battle")
 
 	if !snapshot.Combat.StartedAt.IsZero() {
 		startedAt := snapshot.Combat.StartedAt
@@ -110,7 +111,7 @@ func (p *Presence) buildCharacterSelectActivity(
 ) client.Activity {
 	activity := p.baseActivity(snapshot)
 
-	activity.Details = "Charakterauswahl"
+	activity.Details = i18n.Text("presence.character_select")
 	activity.LargeImage = "corvin101"
 
 	return activity

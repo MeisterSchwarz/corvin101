@@ -37,6 +37,9 @@ type WorldInfo struct {
 	Key   string
 	Name  string
 	Order int
+	Arc   int
+	Type  string
+	Image string
 }
 
 func (r *Repository) ListWorlds(ctx context.Context) ([]WorldInfo, error) {
@@ -51,7 +54,7 @@ func (r *Repository) ListWorlds(ctx context.Context) ([]WorldInfo, error) {
 		if name == "" {
 			name = key
 		}
-		result = append(result, WorldInfo{Key: key, Name: name, Order: core.Order})
+		result = append(result, WorldInfo{Key: key, Name: name, Order: core.Order, Arc: core.Arc, Type: core.Type, Image: core.Image})
 	}
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Order == result[j].Order {
@@ -320,10 +323,17 @@ func (r *Repository) loadWorld(
 			ids[*coreData.ID] = zoneKey
 		}
 
-		translation, translated :=
-			translations[zoneKey]
+		displayKey := zoneKey
+		if coreData.Ref != "" {
+			target, exists := coreFile[coreData.Ref]
+			if !exists || target.Ref != "" {
+				return fmt.Errorf("zone %s: ref %q must point directly to a zone in %s", zoneKey, coreData.Ref, worldKey)
+			}
+			displayKey = coreData.Ref
+		}
+		translation, translated := translations[displayKey]
 
-		name := zoneKey
+		name := displayKey
 		sub := ""
 
 		if translated {
@@ -338,12 +348,13 @@ func (r *Repository) loadWorld(
 			log.Printf(
 				"[zones] missing %s translation: %s",
 				r.language,
-				zoneKey,
+				displayKey,
 			)
 		}
 
 		worldZones[zoneKey] =
 			ZoneInfo{
+				Ref:       coreData.Ref,
 				Mode:      coreData.Mode,
 				VariantOf: coreData.VariantOf,
 				ID:        coreData.ID,
@@ -454,6 +465,9 @@ func WorldKey(
 		)
 
 	switch {
+	case base == "MonthlyEvents" || strings.HasPrefix(base, "Housing_Gauntlet_"):
+		return "Gauntlet"
+
 	case strings.Contains(
 		zoneKey,
 		"WC_Catacombs",

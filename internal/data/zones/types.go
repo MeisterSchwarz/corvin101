@@ -6,6 +6,7 @@ import (
 )
 
 type ZoneInfo struct {
+	Ref       string
 	Mode      string
 	VariantOf string
 	ID        *int   `json:"id,omitempty"`
@@ -23,6 +24,7 @@ type ZoneInfo struct {
 type coreWorld struct {
 	Image string `json:"image"`
 	Order int    `json:"order"`
+	Arc   int    `json:"arc"`
 	Type  string `json:"type"`
 }
 
@@ -33,6 +35,7 @@ type translatedWorld struct {
 type coreZoneFile map[string]coreZone
 
 type coreZone struct {
+	Ref        string `yaml:"ref,omitempty"`
 	Mode       string `yaml:"mode,omitempty"`
 	VariantOf  string `yaml:"variant_of,omitempty"`
 	ID         *int   `yaml:"id,omitempty"`

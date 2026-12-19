@@ -4,7 +4,9 @@ package system
 
 import (
 	"context"
+	"corvin101/internal/i18n"
 	"fmt"
+	"log"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -29,9 +31,12 @@ const (
 	wmRButtonUp = 0x0205
 
 	mfString    = 0x00000000
+	mfChecked   = 0x00000008
+	mfGrayed    = 0x00000001
 	tpmRightBtn = 0x0002
 
-	trayExitID = 1001
+	trayExitID      = 1001
+	trayAutostartID = 1002
 )
 
 var (
@@ -190,7 +195,7 @@ func (t *Tray) Run(
 
 	windowName, err :=
 		windows.UTF16PtrFromString(
-			"Corvin Tray",
+			i18n.Text("tray.title"),
 		)
 
 	if err != nil {
@@ -308,7 +313,7 @@ func (t *Tray) addIcon() error {
 	copy(
 		data.Tip[:],
 		windows.StringToUTF16(
-			"Corvin",
+			i18n.Text("app.name"),
 		),
 	)
 
@@ -383,7 +388,18 @@ func trayWindowProc(
 				wParam & 0xffff,
 			)
 
-		if command == trayExitID {
+		if command == trayAutostartID {
+			enabled, err := autostartEnabled()
+			if err == nil {
+				err = setAutostart(!enabled)
+			}
+			if err != nil {
+				log.Printf("[tray] autostart: %v", err)
+				message := windows.StringToUTF16(i18n.Text("tray.autostart_error"))
+				title := windows.StringToUTF16(i18n.Text("app.name"))
+				trayUser32.NewProc("MessageBoxW").Call(hwnd, uintptr(unsafe.Pointer(&message[0])), uintptr(unsafe.Pointer(&title[0])), 0x10)
+			}
+		} else if command == trayExitID {
 			if activeTray != nil &&
 				activeTray.onExit != nil {
 
@@ -423,25 +439,18 @@ func showTrayMenu(
 		menu,
 	)
 
-	exitText, err :=
-		windows.UTF16PtrFromString(
-			"Corvin beenden",
-		)
-
+	flags := uintptr(mfString)
+	enabled, err := autostartEnabled()
 	if err != nil {
-		return
+		log.Printf("[tray] read autostart: %v", err)
+		flags |= mfGrayed
+	} else if enabled {
+		flags |= mfChecked
 	}
-
-	procTrayAppendMenuW.Call(
-		menu,
-		mfString,
-		trayExitID,
-		uintptr(
-			unsafe.Pointer(
-				exitText,
-			),
-		),
-	)
+	autostart := windows.StringToUTF16(i18n.Text("tray.autostart"))
+	procTrayAppendMenuW.Call(menu, flags, trayAutostartID, uintptr(unsafe.Pointer(&autostart[0])))
+	exit := windows.StringToUTF16(i18n.Text("tray.exit"))
+	procTrayAppendMenuW.Call(menu, mfString, trayExitID, uintptr(unsafe.Pointer(&exit[0])))
 
 	var cursor trayPoint
 

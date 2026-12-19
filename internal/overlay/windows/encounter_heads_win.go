@@ -26,7 +26,7 @@ func (w *Window) selectedHeadLocked(enemy enemies.WorldEnemy) *enemies.Encounter
 			return &enemy.Heads[i]
 		}
 	}
-	return &enemy.Heads[0]
+	return nil
 }
 func headButtonRects(width, height int32, heads []enemies.EncounterHead) []widget.Rect {
 	_, bounds := enemyPanelColumns(width, height)

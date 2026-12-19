@@ -69,3 +69,20 @@ func TestZoneIDsAreWorldScopedAndParentIgnored(t *testing.T) {
 		t.Fatal("zone without ID matched zero")
 	}
 }
+
+func TestMissingLocaleKeepsCoreWorldsAndZones(t *testing.T) {
+	repo := NewRepository("en", NewRemoteLoader(zoneTestFiles{
+		"core/worlds.json":          `{"Avalon":{"image":"avalon"}}`,
+		"core/zones/Avalon.yaml":    "Avalon/Hub:\n  id: 100\n",
+		"i18n/de/worlds.json":       `{"Avalon":{"name":"Deutscher Weltname"}}`,
+		"i18n/de/zones/Avalon.json": `{"Avalon/Hub":"Deutscher Gebietsname"}`,
+	}))
+	worlds, err := repo.ListWorlds(context.Background())
+	if err != nil || len(worlds) != 1 || worlds[0].Name != "Avalon" {
+		t.Fatalf("world fallback: %+v, %v", worlds, err)
+	}
+	zone, found, err := repo.ResolveID(context.Background(), "Avalon", 100)
+	if err != nil || !found || zone.Name != "Avalon/Hub" || zone.Image != "avalon" {
+		t.Fatalf("zone fallback: %+v, %v, %v", zone, found, err)
+	}
+}

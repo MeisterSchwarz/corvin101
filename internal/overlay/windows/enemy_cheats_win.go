@@ -4,9 +4,9 @@ package windows
 
 import (
 	"corvin101/internal/data/enemies"
+	"corvin101/internal/i18n"
 	"corvin101/internal/overlay/theme"
 	"corvin101/internal/overlay/widget"
-	"fmt"
 	"golang.org/x/sys/windows"
 	"unsafe"
 )
@@ -33,15 +33,15 @@ func drawEnemyCheats(hdc uintptr, pixels unsafe.Pointer, width, height int32, bo
 	heading := bounds
 	heading.Top = top
 	heading.Bottom = top + fontSize*2
-	title := "Cheats"
+	title := i18n.Text("cheats.title")
 	if len(mechanics) == 0 {
-		title = "Strategie"
+		title = i18n.Text("cheats.strategy")
 	}
 	drawPanelText(hdc, pixels, width, height, heading, title, fontSize+2, theme.DisplayFontFamily)
 	fillPanelRect(pixels, width, height, widget.Rect{Left: bounds.Left, Right: bounds.Right, Top: heading.Bottom, Bottom: heading.Bottom + 1}, 0xff6f563a)
 	top = heading.Bottom + 14
 	if len(mechanics) == 0 && len(strategy) == 0 {
-		drawWrappedCheatText(hdc, pixels, width, height, bounds, top, fontSize, "Für diese Variante sind noch keine Cheats oder Strategien hinterlegt.", theme.RGB{R: 199, G: 195, B: 190})
+		drawWrappedCheatText(hdc, pixels, width, height, bounds, top, fontSize, i18n.Text("cheats.empty"), theme.RGB{R: 199, G: 195, B: 190})
 		return 0, nil
 	}
 	viewportTop := top
@@ -52,9 +52,9 @@ func drawEnemyCheats(hdc uintptr, pixels unsafe.Pointer, width, height int32, bo
 		textBounds := bounds
 		textBounds.Left += 14
 		if mechanic.Schedule != nil {
-			label := "Einmaliger Rundenplan"
+			label := i18n.Text("cheats.schedule")
 			if mechanic.Schedule.Repeat > 0 {
-				label = fmt.Sprintf("Zyklus · alle %d Runden", mechanic.Schedule.Repeat)
+				label = i18n.Text("cheats.cycle", mechanic.Schedule.Repeat)
 			}
 			top = drawWrappedCheatText(hdc, pixels, width, height, textBounds, top, max(int32(11), fontSize-2), label, theme.RGB{R: 211, G: 181, B: 113}) + 5
 		}
@@ -63,11 +63,11 @@ func drawEnemyCheats(hdc uintptr, pixels unsafe.Pointer, width, height int32, bo
 		links = append(links, mechanicLinks...)
 		if mechanic.Schedule != nil {
 			for _, event := range mechanic.Schedule.Events {
-				timing := "Anfang"
+				timing := i18n.Text("cheats.start")
 				if event.Timing == "end" {
-					timing = "Ende"
+					timing = i18n.Text("cheats.end")
 				}
-				top = drawWrappedCheatText(hdc, pixels, width, height, textBounds, top+6, max(int32(11), fontSize-1), fmt.Sprintf("Runde %d · %s: %s", event.Round, timing, event.Text), theme.RGB{R: 225, G: 207, B: 166})
+				top = drawWrappedCheatText(hdc, pixels, width, height, textBounds, top+6, max(int32(11), fontSize-1), i18n.Text("cheats.round", event.Round, timing, event.Text), theme.RGB{R: 225, G: 207, B: 166})
 			}
 		}
 		if len(mechanic.Notes) > 0 {
@@ -81,7 +81,7 @@ func drawEnemyCheats(hdc uintptr, pixels unsafe.Pointer, width, height int32, bo
 	}
 	if len(strategy) > 0 {
 		if len(mechanics) > 0 {
-			top = drawWrappedCheatText(hdc, pixels, width, height, bounds, top, fontSize+2, "Strategie", theme.RGB{R: 245, G: 220, B: 160}, theme.DisplayFontFamily) + 10
+			top = drawWrappedCheatText(hdc, pixels, width, height, bounds, top, fontSize+2, i18n.Text("cheats.strategy"), theme.RGB{R: 245, G: 220, B: 160}, theme.DisplayFontFamily) + 10
 		}
 		textBounds := bounds
 		textBounds.Left += 14

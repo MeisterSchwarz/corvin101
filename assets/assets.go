@@ -9,6 +9,9 @@ var Schools embed.FS
 //go:embed items/*.png
 var Items embed.FS
 
+//go:embed worlds/*.png
+var Worlds embed.FS
+
 //go:embed challenge.png
 var Challenge []byte
 

@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"corvin101/internal/i18n"
 	"encoding/binary"
 	"math"
 	"sync"
@@ -56,7 +57,7 @@ func drawEnemyLoading(hdc uintptr, pixels unsafe.Pointer, width, height int32, b
 	if raven != nil {
 		drawFloatingIcon(pixels, width, height, smoothIcon(raven, int(baseSize)+8), float64(centerX), float64(centerY)-float64(baseSize)/2, iconSize)
 	}
-	text := "Gegner werden geladen …"
+	text := i18n.Text("enemies.loading")
 	textWidth := panelFontTextWidth(hdc, text, fontSize, theme.DisplayFontFamily)
 	line := widget.Rect{Left: max(bounds.Left+16, centerX-textWidth/2), Top: centerY + fontSize/2, Right: min(bounds.Right-16, centerX+textWidth/2+6), Bottom: centerY + fontSize*2}
 	drawBestiaryText(hdc, pixels, width, height, line, text, fontSize, true)

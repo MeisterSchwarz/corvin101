@@ -3,7 +3,9 @@ package zones
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 
 	"gopkg.in/yaml.v3"
 )
@@ -64,7 +66,7 @@ func (l *RemoteLoader) LoadWorldMetadata(
 			translationPath,
 		)
 
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, fmt.Errorf(
 			"load %s: %w",
 			translationPath,
@@ -86,6 +88,9 @@ func (l *RemoteLoader) LoadWorldMetadata(
 	}
 
 	var translatedWorlds map[string]translatedWorld
+	if errors.Is(err, fs.ErrNotExist) {
+		return coreWorlds, nil, nil
+	}
 
 	if err := json.Unmarshal(
 		translationRaw,
@@ -145,7 +150,7 @@ func (l *RemoteLoader) LoadWorldZones(
 			translationPath,
 		)
 
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return coreZoneFile{},
 			nil,
 			fmt.Errorf(
@@ -171,6 +176,9 @@ func (l *RemoteLoader) LoadWorldZones(
 	}
 
 	var translations translatedZoneFile
+	if errors.Is(err, fs.ErrNotExist) {
+		return coreFile, nil, nil
+	}
 
 	if err := json.Unmarshal(
 		translationRaw,

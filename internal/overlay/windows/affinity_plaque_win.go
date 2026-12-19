@@ -18,7 +18,8 @@ type affinityPlaqueLayout struct {
 }
 
 func layoutAffinityPlaque(groups []widgets.EnemyAffinityGroup, scale float64) affinityPlaqueLayout {
-	l := affinityPlaqueLayout{padding: max(5, int32(7*scale)), gap: max(2, int32(4*scale)), iconSize: max(18, int32(28*scale)), valueHeight: max(16, int32(22*scale))}
+	minimumScale := min(1.0, scale/0.65)
+	l := affinityPlaqueLayout{padding: max(2, int32(5*minimumScale), int32(7*scale)), gap: max(1, int32(2*minimumScale), int32(4*scale)), iconSize: max(8, int32(18*minimumScale), int32(28*scale)), valueHeight: max(10, int32(16*minimumScale), int32(22*scale))}
 	var widths [2]int32
 	for i, g := range groups {
 		columns := max(1, min(3, len(g.Schools)))
@@ -49,14 +50,19 @@ func layoutAffinityPlaque(groups []widgets.EnemyAffinityGroup, scale float64) af
 	return l
 }
 
-func enemyAffinitySlotBounds(width, height int32, slot int, groups []widgets.EnemyAffinityGroup, scale float64) widget.Rect {
-	if slot < 0 || slot >= 4 || len(groups) == 0 {
+func enemyAffinitySlotBounds(width, height int32, slot, slotCount int, groups []widgets.EnemyAffinityGroup, scale float64) widget.Rect {
+	if slot < 0 || slot >= slotCount || len(groups) == 0 {
 		return widget.Rect{}
 	}
 	layout := layoutAffinityPlaque(groups, scale)
 	left := int32(float64(width)*(0.156+float64(slot)*0.223) + 8*scale)
-	left = max(0, min(left, width-layout.width-4))
 	top := int32(float64(height) * 0.018)
+	if slotCount == 8 {
+		center := int32(float64(width) * (0.058 + float64(slot)*0.116))
+		left = center - layout.width/2
+		top = int32(float64(height) * 0.085)
+	}
+	left = max(0, min(left, width-layout.width-4))
 	return widget.Rect{Left: left, Top: top, Right: left + layout.width, Bottom: top + layout.height}
 }
 

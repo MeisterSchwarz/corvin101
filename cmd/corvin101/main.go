@@ -11,10 +11,12 @@ import (
 
 	"corvin101/internal/config"
 	"corvin101/internal/data/enemies"
+	"corvin101/internal/data/items"
 	"corvin101/internal/data/zones"
 	"corvin101/internal/game/events"
 	"corvin101/internal/game/parser"
 	"corvin101/internal/game/state"
+	"corvin101/internal/i18n"
 	"corvin101/internal/logreader"
 	"corvin101/internal/overlay"
 	overlaywindows "corvin101/internal/overlay/windows"
@@ -50,6 +52,12 @@ func main() {
 	)
 	defer cancel()
 
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("[config] load failed: %v", err)
+	}
+	language := i18n.Configure(cfg.Language)
+
 	// --------------------------------------------------------
 	// Tray
 	// --------------------------------------------------------
@@ -72,18 +80,6 @@ func main() {
 	}()
 
 	// --------------------------------------------------------
-	// Configuration
-	// --------------------------------------------------------
-
-	cfg, err := config.Load()
-	if err != nil {
-		log.Fatal(
-			"[config] load failed: ",
-			err,
-		)
-	}
-
-	// --------------------------------------------------------
 	// Game data
 	// --------------------------------------------------------
 
@@ -94,7 +90,7 @@ func main() {
 	)
 
 	zoneRepository := zones.NewRepository(
-		"de",
+		language,
 		zoneLoader,
 	)
 
@@ -103,7 +99,7 @@ func main() {
 	)
 
 	enemyRepository := enemies.NewRepository(
-		"de",
+		language,
 		enemyLoader,
 		zoneRepository,
 	)
@@ -131,6 +127,7 @@ func main() {
 	overlayWindow := overlaywindows.New(
 		enemyRepository,
 		zoneRepository,
+		items.NewRepository(restClient, language),
 	)
 
 	gameOverlay := overlay.New(
@@ -376,12 +373,32 @@ func runGameSession(
 	fmt.Println("Watching for new log events...")
 	fmt.Println()
 
+	publishState := func() {
+		snapshot := gameState.Snapshot()
+		presence.Update(ctx, snapshot)
+		gameOverlay.Update(snapshot)
+
+		fmt.Println()
+		fmt.Println("----------------------------------------")
+		fmt.Println(" CURRENT STATE")
+		fmt.Println("----------------------------------------")
+		printState(snapshot)
+		fmt.Println()
+	}
+
+	rebuildingLog := false
 	reader := logreader.New(
 		logPath,
 	).FromOffset(replayOffset).OnReset(func() {
 		log.Printf("[logreader] log replaced or rewritten; rebuilding game state")
+		rebuildingLog = true
 		gameParser.Reset()
 		gameState.Reset()
+	}).OnCaughtUp(func() {
+		if rebuildingLog {
+			rebuildingLog = false
+			publishState()
+		}
 	})
 
 	err = reader.Watch(
@@ -394,37 +411,18 @@ func runGameSession(
 			}
 
 			for _, event := range parsedEvents {
-				printEvent(event)
+				if !rebuildingLog {
+					printEvent(event)
+				}
 
 				gameState.HandleEvent(
 					event,
 				)
 			}
 
-			// Ein gemeinsamer Snapshot für alle Consumer.
-			snapshot := gameState.Snapshot()
-
-			// Discord Rich Presence.
-			presence.Update(
-				ctx,
-				snapshot,
-			)
-
-			// In-Game Overlay.
-			gameOverlay.Update(
-				snapshot,
-			)
-
-			fmt.Println()
-			fmt.Println("----------------------------------------")
-			fmt.Println(" CURRENT STATE")
-			fmt.Println("----------------------------------------")
-
-			printState(
-				snapshot,
-			)
-
-			fmt.Println()
+			if !rebuildingLog {
+				publishState()
+			}
 		},
 	)
 

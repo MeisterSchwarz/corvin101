@@ -4,7 +4,12 @@ package windows
 
 import (
 	"context"
+	"corvin101/assets"
+	"corvin101/internal/i18n"
+	"maps"
 	"slices"
+	"strings"
+	"sync"
 	"unsafe"
 
 	"corvin101/internal/data/zones"
@@ -22,30 +27,121 @@ func (w *Window) loadPanelWorlds(ctx context.Context) {
 		return
 	}
 	w.mu.Lock()
-	w.worldMenuStatus = "Welten werden geladen ..."
+	w.worldMenuStatus = i18n.Text("worlds.loading")
 	w.mu.Unlock()
 	worlds, err := w.worldRepository.ListWorlds(ctx)
 	worlds = slices.DeleteFunc(worlds, func(world zones.WorldInfo) bool {
-		return world.Key == "Housing" || world.Key == "Minigames"
+		return world.Type != "main" && world.Type != "side"
 	})
 	w.mu.Lock()
 	w.panelWorlds = worlds
-	w.worldMenuStatus = "Keine Welten vorhanden."
+	w.worldMenuStatus = i18n.Text("worlds.empty")
 	if err != nil {
-		w.worldMenuStatus = "Welten konnten nicht geladen werden."
+		w.worldMenuStatus = i18n.Text("worlds.error")
 	}
 	w.mu.Unlock()
 	w.render()
 }
 
-func worldCell(bounds widget.Rect, top int32, count, index int) widget.Rect {
-	rows := max(1, (count+2)/3)
+type worldTile struct {
+	world  zones.WorldInfo
+	bounds widget.Rect
+}
+
+func worldMenuLabelHeight(bounds widget.Rect) int32 {
+	return max(20, bounds.Height()/28)
+}
+
+func worldTiles(bounds widget.Rect, top int32, worlds []zones.WorldInfo) []worldTile {
+	columns := make(map[int][]zones.WorldInfo)
+	var side []zones.WorldInfo
+	mainRows := 0
+	// ListWorlds supplies the configured order within each group.
+	for _, world := range worlds {
+		switch world.Type {
+		case "main":
+			columns[world.Arc] = append(columns[world.Arc], world)
+			mainRows = max(mainRows, len(columns[world.Arc]))
+		case "side":
+			side = append(side, world)
+		}
+	}
+	arcs := slices.Sorted(maps.Keys(columns))
+	if len(arcs) > 0 && arcs[0] == 0 {
+		arcs = append(arcs[1:], 0)
+	}
+	rows := mainRows
+	if len(side) > 0 {
+		rows++
+	}
+	if rows == 0 {
+		return nil
+	}
 	padding := max(int32(8), bounds.Width()/80)
-	cellWidth := (bounds.Width() - padding*2) / 3
-	cellHeight := max(int32(1), min(int32(48), (bounds.Bottom-top-padding)/int32(rows)))
-	left := bounds.Left + padding + int32(index/rows)*cellWidth
-	y := top + int32(index%rows)*cellHeight
-	return widget.Rect{Left: left, Top: y, Right: left + cellWidth - padding, Bottom: y + cellHeight}
+	gap := max(int32(6), bounds.Height()/65)
+	footer := max(int32(24), bounds.Height()/20)
+	labelHeight := worldMenuLabelHeight(bounds)
+	if mainRows > 0 {
+		top += labelHeight
+	}
+	sideGap := int32(0)
+	if len(side) > 0 {
+		sideGap = 2 * gap
+	}
+	stride := (bounds.Width() - 2*padding) / int32(max(len(arcs), len(side)))
+	rowHeight := (bounds.Bottom - top - footer - sideGap) / int32(rows)
+	size := min(108, stride-gap, (rowHeight-gap)*9/10)
+	if size <= 0 {
+		return nil
+	}
+
+	tiles := make([]worldTile, 0, len(worlds))
+	add := func(world zones.WorldInfo, x, y int32) {
+		tiles = append(tiles, worldTile{world, widget.Rect{Left: x, Top: y, Right: x + size, Bottom: y + size}})
+	}
+	center := (bounds.Left + bounds.Right) / 2
+	for i, arc := range arcs {
+		left := center - (int32(len(arcs)-1)*stride+size)/2 + int32(i)*stride
+		for row, world := range columns[arc] {
+			add(world, left, top+int32(row)*(size+gap))
+		}
+	}
+	left := center - (int32(len(side)-1)*stride+size)/2
+	for i, world := range side {
+		add(world, left+int32(i)*stride, top+int32(mainRows)*(size+gap)+sideGap)
+	}
+	return tiles
+}
+
+var worldImages = sync.OnceValue(func() map[string]*schoolIcon {
+	images := make(map[string]*schoolIcon)
+	files, _ := assets.Worlds.ReadDir("worlds")
+	for _, entry := range files {
+		file, err := assets.Worlds.Open("worlds/" + entry.Name())
+		if err != nil {
+			continue
+		}
+		icon, err := decodeIcon(file)
+		file.Close()
+		if err == nil {
+			images[strings.TrimSuffix(entry.Name(), ".png")] = icon
+		}
+	}
+	return images
+})
+
+// Caller holds w.mu.
+func (w *Window) worldAtLocked(p widget.Point) string {
+	if !w.panelOpen || !w.worldMenuOpen || w.itemsOpen {
+		return ""
+	}
+	bounds := panelBounds(w.width, w.height)
+	for _, tile := range worldTiles(bounds, worldPickerBounds(w.width, w.height).Bottom+6, w.panelWorlds) {
+		if tile.bounds.Contains(p) {
+			return tile.world.Key
+		}
+	}
+	return ""
 }
 
 func (w *Window) drawWorldMenu(hdc uintptr, pixels unsafe.Pointer, width, height int32, bounds widget.Rect, top int32) {
@@ -59,20 +155,86 @@ func (w *Window) drawWorldMenu(hdc uintptr, pixels unsafe.Pointer, width, height
 		return
 	}
 	fontSize := max(int32(12), min(width, height)/48)
-	for i, world := range worlds {
-		cell := worldCell(bounds, top, len(worlds), i)
-		drawBestiaryRow(pixels, width, height, cell, world.Key == selected, cell.Contains(cursor))
-		label := world.Name
-		if world.Key == selected {
-			label = "✓ " + label
+	images := worldImages()
+	hovered := ""
+	var hoverTile widget.Rect
+	labelHeight := worldMenuLabelHeight(bounds)
+	seenArcs := make(map[int]bool)
+	headingFont := max(14, height/55)
+	sideRuleDrawn := false
+	for _, tile := range worldTiles(bounds, top, worlds) {
+		cell, world := tile.bounds, tile.world
+		hover := cell.Contains(cursor)
+		centerX := (cell.Left + cell.Right) / 2
+		if world.Type == "main" && world.Arc > 0 && !seenArcs[world.Arc] {
+			seenArcs[world.Arc] = true
+			label := i18n.Text("worlds.arc", world.Arc)
+			labelWidth := panelFontTextWidth(hdc, label, headingFont, theme.DisplayFontFamily)
+			line := widget.Rect{Left: centerX - labelWidth/2, Right: centerX + labelWidth/2 + 4, Top: cell.Top - labelHeight, Bottom: cell.Top}
+			drawBestiaryText(hdc, pixels, width, height, line, label, headingFont, false)
 		}
-		cell.Left += 6
-		drawPanelLine(hdc, pixels, width, height, cell, label, fontSize)
+		if world.Type == "side" && !sideRuleDrawn {
+			sideRuleDrawn = true
+			ruleY := cell.Top - max(int32(6), bounds.Height()/65)
+			rule := widget.Rect{Left: bounds.Left + max(8, bounds.Width()/80), Right: bounds.Right - max(8, bounds.Width()/80), Top: ruleY, Bottom: ruleY + 1}
+			fillPanelRect(pixels, width, height, rule, 0xff69533c)
+		}
+		if world.Key == selected {
+			drawWorldGlow(pixels, width, height, cell, 160)
+		} else if hover {
+			drawWorldGlow(pixels, width, height, cell, 80)
+		}
+		if icon := images[world.Image]; icon != nil {
+			drawIconImage(pixels, width, height, icon, centerX, cell.Top+3, cell.Width()-6)
+		} else {
+			cell.Left += 4
+			cell.Right -= 4
+			drawPanelLine(hdc, pixels, width, height, cell, world.Name, min(fontSize, max(8, cell.Width()/8)))
+		}
+		if hover {
+			hovered = world.Name
+			hoverTile = tile.bounds
+		}
+	}
+	if hovered != "" {
+		labelWidth := min(bounds.Width()-16, panelTextWidth(hdc, hovered, fontSize)+18)
+		labelHeight := fontSize + 10
+		left := hoverTile.Right + 7
+		if left+labelWidth > bounds.Right-8 {
+			left = hoverTile.Left - 7 - labelWidth
+		}
+		left = max(bounds.Left+8, left)
+		top := (hoverTile.Top + hoverTile.Bottom - labelHeight) / 2
+		label := widget.Rect{Left: left, Right: left + labelWidth, Top: top, Bottom: top + labelHeight}
+		fillPanelRect(pixels, width, height, label, 0xff241832)
+		panelRule(pixels, width, height, label, 0xff826642)
+		label.Left += 9
+		label.Right -= 9
+		drawPanelLine(hdc, pixels, width, height, label, hovered, fontSize)
+	}
+
+}
+
+func drawWorldGlow(pixels unsafe.Pointer, width, height int32, cell widget.Rect, strength float64) {
+	buffer := unsafe.Slice((*uint32)(pixels), int(width)*int(height))
+	cx, cy := (cell.Left+cell.Right)/2, (cell.Top+cell.Bottom)/2
+	radius := max(int32(1), cell.Width()/2+cell.Width()/8)
+	radiusSquared := float64(radius * radius)
+	for y := max(0, cy-radius); y < min(height, cy+radius); y++ {
+		for x := max(0, cx-radius); x < min(width, cx+radius); x++ {
+			dx, dy := x-cx, y-cy
+			falloff := 1 - float64(dx*dx+dy*dy)/radiusSquared
+			if falloff > 0 {
+				alpha := uint32(strength * falloff * falloff)
+				index := int(y)*int(width) + int(x)
+				buffer[index] = alphaBlendPixel(buffer[index], alpha<<24|0xffcd69)
+			}
+		}
 	}
 }
 
 func (w *Window) clickPanel(p widget.Point) {
-	if w.clickSearch(p) {
+	if w.clickPanelTab(p) || w.clickSearch(p) || w.clickItemPanel(p) {
 		return
 	}
 	w.deactivateSearch(true)
@@ -112,7 +274,8 @@ func (w *Window) clickPanel(p widget.Point) {
 		w.enemyModes[family] = mode
 		w.searchQuery = ""
 		w.detailCheats = false
-		w.detailDrops = false
+		w.dropCategory = ""
+		w.strategyLinks = nil
 		w.cheatScroll = 0
 		w.panelPage = 0
 		for i, e := range w.panelEntriesLocked() {
@@ -145,20 +308,13 @@ func (w *Window) clickPanel(p widget.Point) {
 	}
 	selected := ""
 	if w.worldMenuOpen {
-		bounds := panelBounds(w.width, w.height)
-		for i, world := range w.panelWorlds {
-			if worldCell(bounds, bounds.Top+w.height/12, len(w.panelWorlds), i).Contains(p) {
-				selected = world.Key
-				break
-			}
-		}
+		selected = w.worldAtLocked(p)
 		w.worldMenuOpen = false
 	} else {
 		if w.panelLoading {
 			w.mu.Unlock()
 			return
 		}
-		previous, next, _ := pageControls(w.width, w.height)
 		if tab := w.detailTabAtLocked(p); tab >= 0 {
 			w.detailDrops = tab == 1
 			w.detailCheats = tab == 2
@@ -168,16 +324,6 @@ func (w *Window) clickPanel(p widget.Point) {
 		}
 		if category := w.dropCategoryAtLocked(p); category != "" {
 			w.dropCategory = category
-			w.mu.Unlock()
-			w.render()
-			return
-		}
-		if previous.Contains(p) || next.Contains(p) {
-			step := 1
-			if previous.Contains(p) {
-				step = -1
-			}
-			w.changePanelPageLocked(step)
 			w.mu.Unlock()
 			w.render()
 			return

@@ -1,11 +1,33 @@
 package parser_test
 
 import (
+	"corvin101/internal/data/zones"
 	"corvin101/internal/game/events"
 	"corvin101/internal/game/parser"
 	"corvin101/internal/game/state"
 	"testing"
 )
+
+func TestMonthlyEventZoneRoutesToGauntlet(t *testing.T) {
+	p := parser.New()
+	feed := func(line string) []events.Event {
+		return p.Feed("11/29/26 14:12:42 " + line)
+	}
+	const arena = "MonthlyEvents/ME_Grand_Tourney/AV_Gauntlet_01_01"
+	assertZone := func(result []events.Event, want string) {
+		t.Helper()
+		if len(result) != 1 || result[0].Zone == nil || result[0].Zone.ZoneKey != want || zones.WorldKey(want) != "Gauntlet" {
+			t.Fatalf("expected %s in Gauntlet, got %+v", want, result)
+		}
+	}
+	assertZone(feed("GameClient::LoadZone() - Finished loading zone '"+arena+"'."), arena)
+	feed("Duel 7106443: MSG_CombatAdd(Local Player)")
+	feed("My SubCircle: 4, OtherPart's SubCircle: 0")
+	feed("Added participant 11858739 to duel 7106443")
+	feed("My player was added to a combat.")
+	const tent = "ME_Grand_Tourney/AV_Gauntlet_01_02"
+	assertZone(feed("SpecificAssetRequest: Failed to find resource X, world: MonthlyEvents, zone: "+tent+", hint: 5"), "MonthlyEvents/"+tent)
+}
 
 func TestZoneRecoveryFromScopedResourceRequest(t *testing.T) {
 	p, s := parser.New(), state.New()

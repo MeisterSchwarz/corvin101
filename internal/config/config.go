@@ -9,6 +9,7 @@ import (
 
 type Config struct {
 	InstallDir string `json:"install_dir"`
+	Language   string `json:"language,omitempty"`
 }
 
 func Load() (Config, error) {

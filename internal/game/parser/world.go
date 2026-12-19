@@ -135,7 +135,8 @@ func (p *Parser) parseResourceZone(line string, at time.Time) (events.Event, boo
 		return events.Event{}, false
 	}
 	world, zone := match[1], match[2]
-	if !strings.HasPrefix(zone, "Interiors/") && !strings.HasPrefix(zone, world+"_") {
+	monthlyEvent := world == "MonthlyEvents" && strings.HasPrefix(zone, "ME_")
+	if !strings.HasPrefix(zone, "Interiors/") && !strings.HasPrefix(zone, world+"_") && !monthlyEvent {
 		return events.Event{}, false
 	}
 	key := world + "/" + zone

@@ -30,6 +30,7 @@ type unmappedParticipant struct {
 }
 
 type Parser struct {
+	preJoin         *preJoinParticipants
 	localDuelID     string
 	localResolverID string
 	localDuelEnded  bool
@@ -68,6 +69,7 @@ func New() *Parser {
 }
 
 func (p *Parser) Reset() {
+	p.preJoin = nil
 	p.lastZoneKey = ""
 	p.localDuelID = ""
 	p.localResolverID = ""
@@ -101,8 +103,10 @@ func (p *Parser) Feed(line string) []events.Event {
 
 	timestamp := parseTimestamp(line)
 	if !p.acceptCombatContext(line) {
+		p.rememberPreJoinParticipant(line, timestamp)
 		// World/lifecycle events still matter while another nearby duel logs.
 		if event, ok := p.parseZoneLoaded(line, timestamp); ok {
+			p.preJoin = nil
 			return []events.Event{event}
 		}
 		if event, ok := p.parseCharacterSelected(line, timestamp); ok {
@@ -162,7 +166,12 @@ func (p *Parser) Feed(line string) []events.Event {
 			line,
 			timestamp,
 		); ok {
-
+		if p.pendingParticipant.kind == events.ParticipantLocalPlayer {
+			queued := p.takePreJoinParticipants(timestamp)
+			if len(queued) > 0 {
+				return queued
+			}
+		}
 		return []events.Event{
 			event,
 		}

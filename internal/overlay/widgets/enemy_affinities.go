@@ -12,7 +12,10 @@ import (
 	"corvin101/internal/overlay/widget"
 )
 
-const maxEnemyAffinitySlots = 4
+const (
+	standardEnemySlots = 4
+	wideEnemySlots     = 8
+)
 
 type EnemyAffinityGroup struct {
 	Value   int
@@ -21,6 +24,7 @@ type EnemyAffinityGroup struct {
 
 type EnemyAffinityEntry struct {
 	Slot      int
+	SlotCount int
 	SubCircle int
 	MobID     string
 	Name      string
@@ -78,6 +82,10 @@ func (w *EnemyAffinities) Update(
 		len(snapshot.Combat.Participants),
 	)
 
+	slotCount := standardEnemySlots
+	if snapshot.Game.ZoneKey == "Lemuria/Interiors/LM_Z00_I08_HallofHeroesInner" {
+		slotCount = wideEnemySlots
+	}
 	for _, participant := range snapshot.Combat.Participants {
 		log.Printf(
 			"[affinity] participant id=%s sub=%d kind=%s mob=%q",
@@ -113,11 +121,6 @@ func (w *EnemyAffinities) Update(
 		},
 	)
 
-	if len(participants) > maxEnemyAffinitySlots {
-		participants =
-			participants[:maxEnemyAffinitySlots]
-	}
-
 	entries := make(
 		[]EnemyAffinityEntry,
 		0,
@@ -128,7 +131,7 @@ func (w *EnemyAffinities) Update(
 
 	for _, participant := range participants {
 		if participant.SubCircle < 0 ||
-			participant.SubCircle >= maxEnemyAffinitySlots {
+			participant.SubCircle >= slotCount {
 
 			continue
 		}
@@ -152,6 +155,7 @@ func (w *EnemyAffinities) Update(
 			entries,
 			EnemyAffinityEntry{
 				Slot:      participant.SubCircle,
+				SlotCount: slotCount,
 				SubCircle: participant.SubCircle,
 				MobID:     participant.MobID,
 				Name:      info.Name,
@@ -206,6 +210,7 @@ func (w *EnemyAffinities) Entries() []EnemyAffinityEntry {
 	for i, entry := range w.entries {
 		result[i] = EnemyAffinityEntry{
 			Slot:      entry.Slot,
+			SlotCount: entry.SlotCount,
 			SubCircle: entry.SubCircle,
 			MobID:     entry.MobID,
 			Name:      entry.Name,
