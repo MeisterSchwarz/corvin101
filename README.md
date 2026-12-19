@@ -1,113 +1,55 @@
-<img src="public/corvin.ico" width="160" align="left" alt="Corvin">
+# Corvin101
 
-<p><strong>Meet Corvin, your little companion for Wizard101</strong></p>
+<img src="public/corvin.ico" width="100" align="left" alt="Corvin">
 
-<p>
-Corvin follows your adventures through the Spiral with Discord Rich Presence, a combat overlay and an in-game bestiary.
-</p>
+A Windows companion for Wizard101 with Discord Rich Presence, a combat overlay, an in-game bestiary, and item search.
 
 <br clear="left">
 
-> **Note:** Currently only available in German.
+## Features
 
----
+### Discord Rich Presence
 
-<h2>👀 Preview</h2>
+Shows your current world, area, and game status with world-specific artwork.
 
-<p align="center">
-  <img src="public/presence.png" width="100%" alt="Roaming">
-</p>
+![Discord Rich Presence while roaming](public/presence.png)
 
+### Combat overlay
 
----
+Shows the current round and known enemy damage modifiers during planning.
 
-## ✨ Features
+![Combat overlay showing enemy damage modifiers and the current round](public/preview_battle.png)
 
-### 🎮 Discord Rich Presence
+### Bestiary
 
-Corvin automatically reflects your current game state on Discord.
+Browse and search enemies by world. See their schools, locations, and damage modifiers. Enemies in combat appear first, followed by enemies in your current area.
 
-Currently displayed:
+![Bestiary with enemy search, school symbols, and damage modifiers](public/preview_bestiary.png)
 
-- Current world and area
-- Roaming or combat status
-- Character selection
-- World-specific artwork
+Explore known drops, gold ranges, and drop rates based on recorded attempts. Event-only drops are marked where known.
 
-### ⚔️ Battle Overlay
+![Enemy drops in the bestiary](public/preview_drops.png)
 
-See the current combat round and known enemy affinities during the planning phase.
+Read cheat mechanics, round cycles, and strategies. Click enemy references to open their entries. Multi-enemy encounters show individual stats, and enemies or encounters with both modes offer a Standard/Challenge switch.
 
-<p align="center">
-  <img src="public/preview_battle.png" width="100%" alt="Battle overlay showing enemy affinities and the current combat round">
-</p>
+![Cheat mechanics, strategies, and Challenge mode](public/preview_cheats_challenge.png)
 
-### 📖 Bestiary
+### Item search
 
-Browse and search enemies by world to view their schools, damage modifiers and locations. Combat enemies appear first with crossed swords, followed by enemies in your current area.
+Select an item to see which enemies and worlds have a recorded drop for it.
 
-- Switch between stats, drops, and cheats with strategies
-- View known item drops and gold ranges
-- Read cheat mechanics, round cycles and strategy tips; click enemy references to open their entries
-- Toggle Standard and Challenge variants for individual enemies or entire boss groups
-- Browse multi-part bosses such as Balaur and the Tri-bunal Judges in one entry, with separate stats selected through school symbols
+## Getting started
 
-Open or close with **Tab**, select a world from the title, and turn pages with the **mouse wheel over the list** or the **page buttons**.
+Download `corvin.exe` from [Releases](https://github.com/MeisterSchwarz/corvin101/releases), start Corvin, and launch Wizard101. Press **Tab** to open or close the overlay. Use the **mouse wheel** to browse lists. Optional Windows autostart is available from the tray.
 
-<p align="center">
-  <img src="public/preview_bestiary.png" width="100%" alt="Bestiary with enemy search, school symbols and damage modifiers">
-</p>
+The interface supports German and English. RavenDex game data is primarily available in German.
 
-<p align="center">
-  <img src="public/preview_drops.png" width="100%" alt="Enemy drops in the bestiary">
-</p>
+## Privacy and Windows
 
-<p align="center">
-  <img src="public/preview_cheats_challenge.png" width="100%" alt="Cheat mechanics, strategies and Challenge mode in the bestiary">
-</p>
+Corvin reads the Wizard101 log locally. Network access is used for Discord Rich Presence and RavenDex game data.
 
----
+Corvin is unsigned, so Windows may display a warning when you download or run it.
 
-## 🚧 Planned
+## License
 
-- Active buffs and debuffs
-- Additional languages
-
----
-
-## 🖥️ Supported Platforms
-
-- Windows
-
----
-
-## 🛡️ Windows Security Notice
-
-Corvin is currently **not code signed**.
-
-Because of this, Windows SmartScreen or Microsoft Defender may display a warning when downloading or launching the application.
-
-This does not necessarily indicate that Corvin is malicious — unsigned applications from unknown publishers can trigger these warnings.
-
-The complete source code is available in this repository for transparency.
-
----
-
-## 🔒 Privacy
-
-Corvin processes Wizard101 log data locally.
-
-Network communication is limited to:
-
-- Discord Rich Presence
-- Downloading game data from RavenDex
-
-No user account is required.
-
----
-
-## 📄 License
-
-MIT License
-
-> Corvin101 is an independent community project and is not affiliated with KingsIsle Entertainment or Wizard101.
+MIT. Corvin101 is an independent community project and is not affiliated with KingsIsle Entertainment or Wizard101.
